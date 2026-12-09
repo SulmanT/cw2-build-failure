@@ -1,0 +1,6 @@
+mlruns/
+mlflow.db
+mlflow_ui.log
+__pycache__/
+.pytest_cache/
+reports/drift_report.html

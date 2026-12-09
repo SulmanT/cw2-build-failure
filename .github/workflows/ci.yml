@@ -1,0 +1,43 @@
+name: CI - train, test, check
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  ml-pipeline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install packages
+        run: pip install pandas scikit-learn xgboost mlflow joblib pytest "dvc[azure]" fastapi httpx
+
+      - name: Get the data from Azure with DVC
+        env:
+          AZURE_CONN: ${{ secrets.AZURE_STORAGE_CONNECTION_STRING }}
+        run: |
+          dvc remote modify --local azure connection_string "$AZURE_CONN"
+          dvc pull
+
+      - name: Train iteration 1 (Logistic Regression) and iteration 2 (XGBoost)
+        run: |
+          python src/train.py --model lr
+          python src/train.py --model xgb
+
+      - name: Run data and model tests
+        run: pytest -v tests
+
+      - name: Regression gate (fail if the new model is worse than the baseline)
+        run: python src/check_regression.py models/xgb_metrics.json metrics/baseline.json
+
+      - name: Save the trained model and metrics
+        uses: actions/upload-artifact@v4
+        with:
+          name: model-and-metrics
+          path: models/
